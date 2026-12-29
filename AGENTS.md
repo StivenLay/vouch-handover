@@ -5,7 +5,7 @@ action-first list for the 07:00 manager. `public/` is a plain HTML/JS view on th
 
 ## Commands
 
-- `npm install`, then `npm run dev` (http://localhost:3000)
+- `npm install`, then `npm run dev` (http://localhost:3000, or set `PORT`)
 - `npm test` (offline, model faked), `npm run typecheck`, `npm run format`
 - `npm run test:live` calls the real model on the sample log. It needs `GROQ_API_KEY` in `.env`.
 

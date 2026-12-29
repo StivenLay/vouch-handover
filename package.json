@@ -7,11 +7,11 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "npm run build && tsx watch --env-file-if-exists=.env src/dev.ts",
+    "dev": "npm run build && node --env-file-if-exists=.env --import tsx src/dev.ts",
     "build": "node scripts/copy-data.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:live": "tsx --env-file-if-exists=.env scripts/live-check.ts",
+    "test:live": "node --env-file-if-exists=.env --import tsx scripts/print.ts 2026-05-29 2026-05-30 --live",
     "format": "prettier --write ."
   },
   "dependencies": {

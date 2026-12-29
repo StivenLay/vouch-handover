@@ -1,7 +1,7 @@
 # Decisions
 
 - **Started:** 29 December 2026, 11:06:34 (UTC+7)
-- **Stopped:** _to be filled in when work stops_
+- **Stopped:** 29 December 2026, 12:11 (UTC+7), after checking both mornings and the browser view on the deployed URL
 
 ## What I built
 

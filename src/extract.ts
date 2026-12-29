@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ModelError, type Extractor } from './groq.js';
-import { TOPICS, type Topic } from './topics.js';
+import { FAULT_TOPICS, TOPICS, type Topic } from './topics.js';
 
 export const extractionSchema = z.object({
   nights: z.array(
@@ -186,6 +186,10 @@ function checkEntry(item: RawEntry, source: Paragraph, night: ProseNight | null,
     note(item.paragraph, `"${status}" without evidence, kept open`);
     status = 'open';
   }
+  if (status === 'info' && FAULT_TOPICS.has(item.topic)) {
+    note(item.paragraph, 'fault marked as a routine note, kept open');
+    status = 'open';
+  }
   const departureOk = item.departure !== 'none' && inQuote(item.departure_quote);
   const entry: ProseEntry = {
     quote,
@@ -294,33 +298,44 @@ export async function readParagraphs(
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const CACHE_LIMIT = 200;
-const MAX_WAIT_SECONDS = 45;
+/** How long one log may wait for model quota in total. */
+const QUOTA_BUDGET_MS = 90_000;
 
 /** Reads a log once per distinct text, so repeated requests get the same facts. */
 export function createLogReader(extract: Extractor | null) {
-  const cache = new Map<string, CheckedLog>();
+  // Holds promises, so simultaneous requests for one log share a single reading.
+  const cache = new Map<string, Promise<CheckedLog>>();
 
   return async (prose: string): Promise<CheckedLog & { cached: boolean }> => {
     const paragraphs = splitParagraphs(prose);
     if (!paragraphs.length) return { entries: [], skipped: [], corrections: [], cached: false };
     const key = createHash('sha256').update(prose).digest('hex');
     const hit = cache.get(key);
-    if (hit) return { ...hit, cached: true };
+    if (hit) return { ...(await hit), cached: true };
     if (!extract) throw new ModelError('not_configured', 'GROQ_API_KEY is not set');
 
-    const ask = (texts: string[]) =>
-      extract(texts).catch(async (error: unknown) => {
-        if (!(error instanceof ModelError)) throw error;
-        if (error.reason === 'rate_limited') {
-          const wait = error.retryAfter ?? Infinity;
-          if (wait > MAX_WAIT_SECONDS) throw error;
-          await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    const deadline = Date.now() + QUOTA_BUDGET_MS;
+    const ask = async (texts: string[]): Promise<Extraction> => {
+      for (let failures = 0; ;) {
+        try {
+          return await extract(texts);
+        } catch (error) {
+          if (!(error instanceof ModelError)) throw error;
+          if (error.reason === 'rate_limited') {
+            const wait = Math.max(1, error.retryAfter ?? Infinity) * 1000;
+            if (Date.now() + wait > deadline) throw error;
+            await new Promise((resolve) => setTimeout(resolve, wait));
+          } else if (++failures > 1) {
+            throw error;
+          }
         }
-        return extract(texts);
-      });
-    const checked = await readParagraphs(paragraphs, ask);
+      }
+    };
+    const reading = readParagraphs(paragraphs, ask);
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-    cache.set(key, checked);
-    return { ...checked, cached: false };
+    cache.set(key, reading);
+    // A failure is not a reading: the next request must try again.
+    reading.catch(() => cache.delete(key));
+    return { ...(await reading), cached: false };
   };
 }

@@ -176,6 +176,7 @@ $('form').addEventListener('submit', (event) => {
   event.preventDefault();
   load();
 });
-$('date').addEventListener('change', () => $('date').value && load());
+// While a year is being typed the field holds dates such as 0006-05-15; those are below `min`.
+$('date').addEventListener('change', () => $('date').checkValidity() && load());
 $('retry').addEventListener('click', load);
 load();

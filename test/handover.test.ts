@@ -147,6 +147,18 @@ describe('grounding', () => {
     expect(handover.warnings).toEqual([]);
   });
 
+  it('does not lose a fault that the model calls a routine note', async () => {
+    const asInfo: Extractor = async (paragraphs) => {
+      const answer = await readSample(paragraphs);
+      const entries = answer.entries.map((e) =>
+        e.topic === 'equipment' ? { ...e, status: 'info' as const } : e,
+      );
+      return { ...answer, entries };
+    };
+    const handover = await generate(request('2026-05-29'), asInfo);
+    expect(handover.items.some((i) => i.text.includes('Coffee machine'))).toBe(true);
+  });
+
   it('accounts for every sentence of the log', async () => {
     const handover = await generate(request('2026-05-28'));
     const shown = [...Object.values(handover.sources).map((s) => s.text), ...handover.skipped];

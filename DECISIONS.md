@@ -2,6 +2,7 @@
 
 - **Started:** 29 December 2026, 11:06:34 (UTC+7)
 - **Stopped:** 29 December 2026, 12:11 (UTC+7), after checking both mornings and the browser view on the deployed URL
+- **After that:** two fixes, described below, for faults found by using the live site: missing sample files, and a fault that vanished again
 
 ## What I built
 
@@ -69,6 +70,8 @@ AI (Claude Code) wrote most of the code and tests. I chose the four main rules: 
 
 **A live page that broke after it was checked.** The AI checked a deployment made from the command line, then pushed a commit. That push started a second deployment from GitHub without the generated sample files, and the page showed a 404. I found it by opening the site after the recorded stop time. The files are now committed, a test keeps them equal to `data/`, and the fix was checked on the deployment made by the push.
 
+**The same fault vanished a second way.** The production logs showed one 29 May result with 12 items instead of 13. The model had read the coffee machine but marked it as a routine note, so it was treated as finished. My three repeat runs had not hit this. A fault can now only be closed by an explicit statement, whatever status the model gives it, and a test covers it.
+
 **A bug found by review.** A routine note about an open issue could close it. No sample entry triggers this. It is covered by the test "does not close an open issue because of a routine note about it".
 
 ## Limits on unseen input
@@ -77,7 +80,7 @@ AI (Claude Code) wrote most of the code and tests. I chose the four main rules: 
 - Departure dates in structured events are read from English wording only.
 - A prose heading needs a day and month. Without one, entries appear under the chosen morning with a warning.
 - Stay length is counted from the shift night, so a guest arriving at 00:15 on the 27th has a first night of the 26th.
-- The model runs on a free quota of 8,000 tokens a minute, about one new log a minute. The service waits up to 45 seconds for quota, then answers 503. A log it has already read needs no quota.
+- The model runs on a free quota of 8,000 tokens a minute, about one new log a minute. There is also a limit of 100 model calls a day, and a new log uses two. The service waits up to 90 seconds in total for quota, then answers 503. A log it has already read needs no quota.
 - Odd equipment noises can be ranked too high: in the unseen log a noisy service lift became a safety hazard.
 - The log cache lives in memory, per server instance. After a restart the model reads the log again and wording may change.
 

@@ -49,7 +49,7 @@ describe('model failure', () => {
     ['bad_output', 502, 2],
     ['rate_limited', 503, 1],
   ] as const)('%s gives %i and no items', async (reason, status, calls) => {
-    const extract = failing(new ModelError(reason, 'x', 60));
+    const extract = failing(new ModelError(reason, 'x', 600));
     const response = await send(createApp(extract, quiet), request('2026-05-30'));
     expect(response.status).toBe(status);
     expect(await response.json()).not.toHaveProperty('items');
@@ -81,6 +81,26 @@ describe('model failure', () => {
     const body = { choices: [{ message: { content: '{"entries":' } }] };
     await expect(answer(Response.json(body))).rejects.toMatchObject({ reason: 'bad_output' });
   });
+});
+
+it('waits for quota more than once, shares one reading, and forgets a failed one', async () => {
+  vi.useFakeTimers();
+  try {
+    const limited = new ModelError('rate_limited', 'x', 20);
+    const extract = vi.fn(readSample).mockRejectedValueOnce(limited).mockRejectedValueOnce(limited);
+    const app = createApp(extract, quiet);
+    const both = Promise.all([send(app, request('2026-05-29')), send(app, request('2026-05-30'))]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await both).map((response) => response.status)).toEqual([200, 200]);
+    expect(extract).toHaveBeenCalledTimes(4); // two refusals, first read, second look
+  } finally {
+    vi.useRealTimers();
+  }
+  const down = new ModelError('unavailable', 'x');
+  const flaky = vi.fn(readSample).mockRejectedValueOnce(down).mockRejectedValueOnce(down);
+  const app = createApp(flaky, quiet);
+  expect((await send(app, request('2026-05-30'))).status).toBe(502);
+  expect((await send(app, request('2026-05-30'))).status).toBe(200);
 });
 
 it('reads a log once, so repeats return identical facts', async () => {

@@ -49,6 +49,22 @@ export const GUEST_TOPICS: ReadonlySet<Topic> = new Set([
   'parcel',
 ]);
 
+/** Being logged at all means something is wrong, so "routine note" is not a believable status. */
+export const FAULT_TOPICS: ReadonlySet<Topic> = new Set([
+  'immigration',
+  'damage',
+  'occupancy',
+  'leak',
+  'hazard',
+  'aircon',
+  'plumbing',
+  'power',
+  'wifi',
+  'safe',
+  'equipment',
+  'health',
+]);
+
 const BY_TYPE: Record<string, Topic> = {
   check_in: 'check_in',
   check_in_issue: 'identity',

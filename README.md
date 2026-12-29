@@ -11,7 +11,7 @@ curl -s $URL/data/request-2026-05-30.json |
   curl -s -X POST $URL/handover -H 'Content-Type: application/json' --data-binary @-
 ```
 
-Use `request-2026-05-29.json` for the other sample morning. A log the server has not read yet takes a few seconds, or up to about a minute when the model's free quota is used up.
+Use `request-2026-05-29.json` for the other sample morning. A log the server has not read yet takes a few seconds, or up to about 90 seconds when the model's free quota is used up.
 
 ## Run it locally
 

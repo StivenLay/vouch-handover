@@ -1,0 +1,92 @@
+:root {
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  color: #1d2329;
+  background: #f5f6f7;
+}
+body {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+h1 {
+  font-size: 1.4rem;
+}
+h2 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+h3 {
+  display: inline;
+  font-size: 1rem;
+  margin-right: 0.5rem;
+}
+input,
+button {
+  font: inherit;
+  padding: 0.4rem 0.7rem;
+}
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+form > details {
+  margin-top: 0.75rem;
+}
+article {
+  background: #fff;
+  border-left: 5px solid #8a949e;
+  padding: 0.75rem 1rem;
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+article.act {
+  border-color: #c0281c;
+}
+article.pending {
+  border-color: #b97a00;
+}
+article p {
+  margin: 0.4rem 0;
+}
+.action {
+  font-weight: 600;
+}
+.badge {
+  font-size: 0.8rem;
+  background: #e6e9ec;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  white-space: nowrap;
+}
+.flags {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+  color: #6b3a00;
+}
+.flags:empty {
+  display: none;
+}
+blockquote {
+  margin: 0.2rem 0 0.6rem;
+  padding-left: 0.7rem;
+  border-left: 2px solid #ccd2d7;
+  white-space: pre-wrap;
+}
+.meta {
+  font-size: 0.85rem;
+  color: #56616b;
+}
+.warning,
+#error {
+  background: #fff4d6;
+  border: 1px solid #d9a400;
+  padding: 0.6rem 1rem;
+}
+#error {
+  background: #fde8e6;
+  border-color: #c0281c;
+}

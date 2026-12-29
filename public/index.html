@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Night-shift handover</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Night-shift handover</h1>
+      <form id="form">
+        <label>Morning <input type="date" id="date" value="2026-05-30" required /></label>
+        <button type="submit" id="load">Show handover</button>
+        <details>
+          <summary>Use another feed</summary>
+          <p>Leave both empty to use the sample feed (Lumen, 25 to 30 May 2026).</p>
+          <label>events.json content <textarea id="events" rows="5"></textarea></label>
+          <label>Free-text night log <textarea id="prose" rows="5"></textarea></label>
+        </details>
+      </form>
+    </header>
+    <main>
+      <p id="status" role="status"></p>
+      <div id="error" role="alert" hidden>
+        <p id="error-text"></p>
+        <button type="button" id="retry">Try again</button>
+      </div>
+      <div id="result"></div>
+    </main>
+  </body>
+</html>

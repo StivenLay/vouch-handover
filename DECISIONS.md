@@ -90,4 +90,4 @@ AI (Claude Code) wrote most of the code and tests. I chose the four main rules: 
 
 ## One thing that surprised me
 
-_To be written by me._
+What surprised me most was that the site broke after a push that only changed a document.

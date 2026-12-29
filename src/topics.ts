@@ -70,7 +70,7 @@ const BY_TEXT: [RegExp, Topic][] = [
   [/\bleak|flood|dripping|steady drip/i, 'leak'],
   [/damage fee|cracked|smashed/i, 'damage'],
   [/\bdeposit\b/i, 'deposit'],
-  [/air-?\s?con|\bA\/C\b|\bAC\b|compressor/, 'aircon'],
+  [/air-?\s?con|\bA\/C\b|\bAC\b|compressor/i, 'aircon'],
   [/toilet|\btap\b|shower|\bsink\b|hot water|clogged/i, 'plumbing'],
   [/power (cut|outage|failure)|blackout|no electricity/i, 'power'],
   [/wi-?fi|internet/i, 'wifi'],

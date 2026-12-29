@@ -249,6 +249,55 @@ describe('grounding', () => {
   });
 });
 
+describe('found by an unseen multilingual log', () => {
+  const ask = (proseText: string, entries: ReturnType<typeof raw>[], events: unknown[] = []) => {
+    const heading = 'Shift malam 1 Juni ke pagi 2 Juni';
+    const nights = [{ paragraph: 0, heading, morning_day: 2, morning_month: 6 }];
+    const body = request('2026-06-02', { events, proseText: `${heading}\n\n- ${proseText}` });
+    let calls = 0;
+    return generate(body, async () =>
+      calls++ ? { nights: [], entries: [] } : { nights, entries },
+    );
+  };
+
+  it('links an event that starts with "Aircon" to a repair in another language', async () => {
+    const quote = 'Kamar 101: AC sudah diperbaiki.';
+    const repaired = raw({
+      paragraph: 1,
+      quote,
+      english: false,
+      summary: 'The aircon in room 101 was repaired.',
+      topic: 'aircon',
+      rooms: ['101'],
+      status: 'resolved',
+      status_quote: 'sudah diperbaiki',
+    });
+    const old = event({ timestamp: '2026-06-01T01:00:00+08:00' });
+    const handover = await ask(quote, [repaired], [old]);
+    expect(handover.items).toHaveLength(1);
+    expect(handover.items[0]!.state).toBe('newly_resolved');
+    expect(handover.skipped).toEqual(['Shift malam 1 Juni ke pagi 2 Juni']);
+  });
+
+  it('keeps a hospital case at the top even when it is marked as routine', async () => {
+    const quote = 'Guest in 610 had chest pain, ambulance took him to hospital.';
+    const handover = await ask(quote, [
+      raw({ paragraph: 1, quote, topic: 'health', rooms: ['610'], status: 'info' }),
+    ]);
+    expect(handover.items[0]).toMatchObject({ priority: 'act', state: 'new_tonight' });
+  });
+
+  it('uses the whole paragraph as evidence when the room is outside the quote', async () => {
+    const text = 'Guest 411 leaves tomorrow and has not paid the deposit.';
+    const handover = await ask(text, [
+      raw({ paragraph: 1, quote: 'has not paid the deposit.', topic: 'deposit', rooms: ['411'] }),
+    ]);
+    const item = titled(handover, /Room 411: Deposit/);
+    expect(handover.sources[item.refs[0]!]!.text).toBe(text);
+    expect(item.priority).toBe('act');
+  });
+});
+
 describe('unseen events', () => {
   it('keeps the other room open when only one passport is submitted', async () => {
     const handover = await generate(

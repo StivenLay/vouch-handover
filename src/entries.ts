@@ -54,6 +54,9 @@ function roomsInText(text: string): string[] {
   return [...new Set(found)];
 }
 
+const MEDICAL_EMERGENCY =
+  /\b(?:ambulance|hospital|paramedics?|chest pain|unconscious|collapsed|seizure)\b/i;
+
 function commonFlags(entry: Entry): void {
   const both = `${entry.text}\n${entry.summary}`;
   const refs = [entry.id];
@@ -66,6 +69,8 @@ function commonFlags(entry: Entry): void {
     // An entry like this may also claim to be done; only a person may close it.
     entry.status = 'open';
   }
+  // A routine or "resolved" mark must not push a medical emergency down to FYI.
+  if (entry.topic === 'health' && MEDICAL_EMERGENCY.test(entry.summary)) entry.status = 'open';
   const known = entry.flags.some((flag) => flag.kind === 'incomplete');
   const gap = entry.status === 'open' && !known && GAP.exec(entry.summary);
   if (gap) entry.flags.push({ kind: 'incomplete', text: `Evidence gap: "${gap[0].trim()}"`, refs });

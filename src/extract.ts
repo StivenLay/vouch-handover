@@ -141,7 +141,8 @@ function checkNights(paragraphs: Paragraph[], raw: Extraction, note: Note) {
         note(night.paragraph, 'night date not supported by its heading, dropped');
         return [];
       }
-      return [{ paragraph: night.paragraph, day, month: night.morning_month }];
+      const heading = source.text.slice(found.start, found.end);
+      return [{ paragraph: night.paragraph, day, month: night.morning_month, heading }];
     })
     .sort((a, b) => a.paragraph - b.paragraph);
 }
@@ -152,19 +153,25 @@ type RawEntry = Extraction['entries'][number];
 /** Checks one model entry against its paragraph; null when it is chatter or not in the source. */
 function checkEntry(item: RawEntry, source: Paragraph, night: ProseNight | null, note: Note) {
   // The list marker is layout, not part of what was written.
-  const found = locate(item.quote.replace(/^\s*[-*•]\s+/, ''), source.text);
+  let found = locate(item.quote.replace(/^\s*[-*•]\s+/, ''), source.text);
   if (!found) {
     note(item.paragraph, 'quote not found in the source, entry dropped');
     return null;
   }
   if (item.topic === 'none') return null;
+  const rooms = [...new Set(item.rooms.map((room) => room.replace(/^\D+(?=\d)/, '').trim()))];
+  const names = (text: string) => (room: string) =>
+    new RegExp(`(?<!\\d)${escape(room)}(?!\\d)`).test(text);
+  // The room can stand in another part of the same paragraph; then the whole paragraph is evidence.
+  const cut = source.text.slice(found.start, found.end);
+  if (!rooms.every(names(cut)) && rooms.every(names(source.text))) {
+    const marker = /^\s*[-*•]\s+/.exec(source.text)?.[0].length ?? 0;
+    found = { start: marker, end: source.text.length };
+  }
   const quote = source.text.slice(found.start, found.end);
   const inQuote = (text: string | null) => text !== null && locate(text, quote) !== null;
 
-  const rooms = [...new Set(item.rooms.map((room) => room.replace(/^\D+(?=\d)/, '').trim()))];
-  const supported = rooms.filter((room) =>
-    new RegExp(`(?<!\\d)${escape(room)}(?!\\d)`).test(quote),
-  );
+  const supported = rooms.filter(names(quote));
   if (supported.length < rooms.length) note(item.paragraph, 'room not in the quote, dropped');
 
   // A digit in the summary that is not in the quote means the model added a fact.
@@ -240,7 +247,10 @@ export async function readParagraphs(
     const night = nightFor(index);
     for (const part of leftovers(source, spans[index]!)) {
       const structural =
-        index < firstNight || HEADING.test(source.text) || /[:：]$/.test(part.text);
+        index < firstNight ||
+        nights.some((n) => n.paragraph === index && n.heading.includes(part.text)) ||
+        HEADING.test(source.text) ||
+        /[:：]$/.test(part.text);
       if (structural) skipped.push({ text: part.text, night });
       else doubtful.push({ part, night });
     }

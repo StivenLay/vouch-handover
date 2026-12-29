@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:live": "node --env-file-if-exists=.env --import tsx scripts/print.ts 2026-05-29 2026-05-30 --live",
     "test:repeat": "node --env-file-if-exists=.env --import tsx scripts/repeat.ts",
+    "test:unseen": "node --env-file-if-exists=.env --import tsx scripts/unseen.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

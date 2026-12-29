@@ -1,4 +1,5 @@
-// The browser view loads the sample feed from public/data; data/ stays the only committed copy.
+// Fills public/data for the browser view and the curl example. The result is committed, because
+// Vercel's Git builds do not serve files created in public/ during the build. Run after editing data/.
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 
 const data = new URL('../data/', import.meta.url);

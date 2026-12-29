@@ -67,6 +67,8 @@ AI (Claude Code) wrote most of the code and tests. I chose the four main rules: 
 
 **A cause that was never proven.** Commit `489766e` says `tsx watch` exited silently. Three variants started side by side all answered `/health`, so that cause is not supported and the real one is unknown. The commit message was left as it is.
 
+**A live page that broke after it was checked.** The AI checked a deployment made from the command line, then pushed a commit. That push started a second deployment from GitHub without the generated sample files, and the page showed a 404. I found it by opening the site after the recorded stop time. The files are now committed, a test keeps them equal to `data/`, and the fix was checked on the deployment made by the push.
+
 **A bug found by review.** A routine note about an open issue could close it. No sample entry triggers this. It is covered by the test "does not close an open issue because of a routine note about it".
 
 ## Limits on unseen input

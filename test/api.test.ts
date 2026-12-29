@@ -102,6 +102,8 @@ it('logs hotel, night and reason without guest data', async () => {
   expect(JSON.stringify(lines)).not.toMatch(/Jaydeep|Hannah|passport and some cash/);
 });
 
-it('exports the app the way Vercel expects', () => {
+it('exports the app the way Vercel expects and sends / to the page', async () => {
   expect(entry.fetch).toBeTypeOf('function');
+  const response = await entry.request('/');
+  expect(response.headers.get('location')).toBe('/index.html');
 });

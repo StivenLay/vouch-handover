@@ -64,4 +64,6 @@ export interface Handover {
   items: HandoverItem[];
   sources: Record<string, Source>;
   warnings: string[];
+  /** Log sentences left out as greetings or headings. */
+  skipped: string[];
 }

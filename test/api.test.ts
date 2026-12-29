@@ -49,7 +49,7 @@ describe('model failure', () => {
     ['bad_output', 502, 2],
     ['rate_limited', 503, 1],
   ] as const)('%s gives %i and no items', async (reason, status, calls) => {
-    const extract = failing(new ModelError(reason, 'x', 5));
+    const extract = failing(new ModelError(reason, 'x', 60));
     const response = await send(createApp(extract, quiet), request('2026-05-30'));
     expect(response.status).toBe(status);
     expect(await response.json()).not.toHaveProperty('items');
@@ -89,7 +89,7 @@ it('reads a log once, so repeats return identical facts', async () => {
   const first = await (await send(app, request('2026-05-30'))).json();
   const again = await (await send(app, request('2026-05-30'))).json();
   expect(again).toEqual(first);
-  expect(extract).toHaveBeenCalledTimes(1);
+  expect(extract).toHaveBeenCalledTimes(2); // first read plus the second look
 });
 
 it('logs hotel, night and reason without guest data', async () => {

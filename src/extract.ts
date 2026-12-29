@@ -16,6 +16,7 @@ export const extractionSchema = z.object({
     z.object({
       paragraph: z.number().int(),
       quote: z.string(),
+      english: z.boolean(),
       summary: z.string(),
       topic: z.enum([...TOPICS, 'none']),
       rooms: z.array(z.string()),
@@ -54,6 +55,8 @@ export interface ProseEntry {
 
 export interface CheckedLog {
   entries: ProseEntry[];
+  /** Sentences judged to be greetings or headings, listed so a person can check that. */
+  skipped: { text: string; night: ProseNight | null }[];
   /** What the checks changed or dropped, for the production log. Contains no log text. */
   corrections: string[];
 }
@@ -99,12 +102,33 @@ export function locate(quote: string, source: string): { start: number; end: num
 
 const numbers = (text: string) => text.match(/\d+/g) ?? [];
 
-export function checkExtraction(paragraphs: Paragraph[], raw: Extraction): CheckedLog {
-  const corrections: string[] = [];
-  const note = (paragraph: number, what: string) =>
-    corrections.push(`paragraph ${paragraph}: ${what}`);
+/** Words that chatter does not contain; a backstop for when the model dismisses a small fault. */
+const TROUBLE =
+  /\b(?:broken|faulty?|acting up|not working|stopped working|leak\w*|missing|stuck|problem|issue|complain\w*|urgent)\b/i;
+const HEADING = /^#{1,6}\s/;
 
-  const nights = raw.nights
+/** Text left after removing every used quote, one sentence at a time. */
+function leftovers(source: Paragraph, spans: { start: number; end: number }[]): Paragraph[] {
+  const result: Paragraph[] = [];
+  const add = (from: number, to: number) => {
+    for (const match of source.text.slice(from, to).matchAll(/[^.!?。！？\n]+[.!?。！？]*/gu)) {
+      const text = match[0].replace(/^[\s\-*•>]+/, '').trim();
+      if (!/[\p{L}\p{N}]{2,}/u.test(text)) continue;
+      const at = from + match.index + match[0].indexOf(text);
+      result.push({ text, offset: source.offset + at });
+    }
+  };
+  let from = 0;
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    if (span.start > from) add(from, span.start);
+    from = Math.max(from, span.end);
+  }
+  add(from, source.text.length);
+  return result;
+}
+
+function checkNights(paragraphs: Paragraph[], raw: Extraction, note: Note) {
+  return raw.nights
     .flatMap((night) => {
       const source = paragraphs[night.paragraph];
       const found = source && locate(night.heading, source.text);
@@ -112,96 +136,155 @@ export function checkExtraction(paragraphs: Paragraph[], raw: Extraction): Check
       // The heading must really contain the morning's day, or the evening before it.
       const days = numbers(source.text.slice(found.start, found.end)).map(Number);
       const day = night.morning_day;
-      if (
-        !days.includes(day) &&
-        !days.includes(day - 1) &&
-        !(day === 1 && days.some((d) => d >= 28))
-      ) {
+      const monthStart = day === 1 && days.some((d) => d >= 28);
+      if (!days.includes(day) && !days.includes(day - 1) && !monthStart) {
         note(night.paragraph, 'night date not supported by its heading, dropped');
         return [];
       }
       return [{ paragraph: night.paragraph, day, month: night.morning_month }];
     })
     .sort((a, b) => a.paragraph - b.paragraph);
+}
+
+type Note = (paragraph: number, what: string) => void;
+type RawEntry = Extraction['entries'][number];
+
+/** Checks one model entry against its paragraph; null when it is chatter or not in the source. */
+function checkEntry(item: RawEntry, source: Paragraph, night: ProseNight | null, note: Note) {
+  // The list marker is layout, not part of what was written.
+  const found = locate(item.quote.replace(/^\s*[-*•]\s+/, ''), source.text);
+  if (!found) {
+    note(item.paragraph, 'quote not found in the source, entry dropped');
+    return null;
+  }
+  if (item.topic === 'none') return null;
+  const quote = source.text.slice(found.start, found.end);
+  const inQuote = (text: string | null) => text !== null && locate(text, quote) !== null;
+
+  const rooms = [...new Set(item.rooms.map((room) => room.replace(/^\D+(?=\d)/, '').trim()))];
+  const supported = rooms.filter((room) =>
+    new RegExp(`(?<!\\d)${escape(room)}(?!\\d)`).test(quote),
+  );
+  if (supported.length < rooms.length) note(item.paragraph, 'room not in the quote, dropped');
+
+  // A digit in the summary that is not in the quote means the model added a fact.
+  const known = new Set(numbers(quote));
+  const invented = numbers(item.summary).some((n) => !known.has(n));
+  if (invented) note(item.paragraph, 'summary had an unsupported number, original text used');
+  // English needs no summary: the writer's own words cannot be distorted.
+  const translate = !item.english || /[^\p{Script=Latin}\p{Script=Common}]/u.test(quote);
+
+  let status = item.status;
+  if ((status === 'resolved' || status === 'assumed') && !inQuote(item.status_quote)) {
+    note(item.paragraph, `"${status}" without evidence, kept open`);
+    status = 'open';
+  }
+  const departureOk = item.departure !== 'none' && inQuote(item.departure_quote);
+  const entry: ProseEntry = {
+    quote,
+    offset: source.offset + found.start,
+    night,
+    topic: item.topic,
+    summary: translate && !invented && item.summary.trim() ? item.summary.trim() : quote,
+    rooms: supported,
+    guest: inQuote(item.guest) ? item.guest : null,
+    status,
+    departure: departureOk ? item.departure : 'none',
+    departureQuote: departureOk ? item.departure_quote : null,
+    missing: item.missing.filter((m) => m !== 'none'),
+    classified: true,
+  };
+  return { entry, span: found };
+}
+
+/**
+ * Accepts only model output that the source supports, and accounts for every sentence: it becomes
+ * an entry, gets a second look on its own, or is listed as skipped. Nothing disappears silently.
+ */
+export async function readParagraphs(
+  paragraphs: Paragraph[],
+  ask: (texts: string[]) => Promise<Extraction>,
+): Promise<CheckedLog> {
+  const corrections: string[] = [];
+  const note: Note = (paragraph, what) => corrections.push(`paragraph ${paragraph}: ${what}`);
+  const raw = await ask(paragraphs.map((p) => p.text));
+
+  const nights = checkNights(paragraphs, raw, note);
   const nightFor = (paragraph: number) =>
     nights.findLast((night) => night.paragraph <= paragraph) ?? null;
-
-  const covered = new Set<number>(raw.nights.map((night) => night.paragraph));
   const entries: ProseEntry[] = [];
-
-  for (const item of raw.entries) {
-    const source = paragraphs[item.paragraph];
-    const found = source && locate(item.quote, source.text);
-    if (!found) {
-      note(item.paragraph, 'quote not found in the source, entry dropped');
-      continue;
-    }
-    if (item.topic === 'none') {
-      // A skipped paragraph that names a room or a matter must not vanish as small talk.
-      if (item.rooms.length === 0) covered.add(item.paragraph);
-      continue;
-    }
-    covered.add(item.paragraph);
-    const quote = source.text.slice(found.start, found.end);
-    const inQuote = (text: string | null) => text !== null && locate(text, quote) !== null;
-
-    const rooms = [...new Set(item.rooms.map((room) => room.replace(/^\D+(?=\d)/, '').trim()))];
-    const supported = rooms.filter((room) =>
-      new RegExp(`(?<!\\d)${escape(room)}(?!\\d)`).test(quote),
+  const spans = paragraphs.map((): { start: number; end: number }[] => []);
+  const accept = (item: RawEntry, source: Paragraph | undefined, night: ProseNight | null) => {
+    const checked = source && checkEntry(item, source, night, note);
+    if (!checked) return null;
+    // One routine sentence can be reported twice under two topics; keep the first.
+    const repeat = entries.some(
+      (e) => e.offset === checked.entry.offset && e.quote === checked.entry.quote,
     );
-    if (supported.length < rooms.length) note(item.paragraph, 'room not in the quote, dropped');
-
-    // A digit in the summary that is not in the quote means the model added a fact.
-    const known = new Set(numbers(quote));
-    const invented = numbers(item.summary).some((n) => !known.has(n));
-    if (invented) note(item.paragraph, 'summary had an unsupported number, original text used');
-
-    let status = item.status;
-    if ((status === 'resolved' || status === 'assumed') && !inQuote(item.status_quote)) {
-      note(item.paragraph, `"${status}" without evidence, kept open`);
-      status = 'open';
-    }
-    const departureOk = item.departure !== 'none' && inQuote(item.departure_quote);
-    entries.push({
-      quote,
-      offset: source.offset + found.start,
-      night: nightFor(item.paragraph),
-      topic: item.topic,
-      summary: invented || !item.summary.trim() ? quote : item.summary.trim(),
-      rooms: supported,
-      guest: inQuote(item.guest) ? item.guest : null,
-      status,
-      departure: departureOk ? item.departure : 'none',
-      departureQuote: departureOk ? item.departure_quote : null,
-      missing: item.missing.filter((m) => m !== 'none'),
-      classified: true,
-    });
+    if (!repeat || checked.entry.status !== 'info') entries.push(checked.entry);
+    return checked.span;
+  };
+  for (const item of raw.entries) {
+    const span = accept(item, paragraphs[item.paragraph], nightFor(item.paragraph));
+    if (span) spans[item.paragraph]!.push(span);
+  }
+  const claims = raw.entries.filter((item) => item.topic !== 'none').length;
+  if (claims && !entries.length) {
+    throw new ModelError('bad_output', 'no model quote matched the source');
   }
 
-  paragraphs.forEach((paragraph, index) => {
-    if (covered.has(index)) return;
-    note(index, 'not covered by the model, passed through unread');
-    entries.push({
-      quote: paragraph.text,
-      offset: paragraph.offset,
-      night: nightFor(index),
-      topic: 'other',
-      summary: paragraph.text,
-      rooms: [],
-      guest: null,
-      status: 'open',
-      departure: 'none',
-      departureQuote: null,
-      missing: [],
-      classified: false,
-    });
+  const skipped: CheckedLog['skipped'] = [];
+  const doubtful: { part: Paragraph; night: ProseNight | null }[] = [];
+  const firstNight = nights[0]?.paragraph ?? 0;
+  paragraphs.forEach((source, index) => {
+    const night = nightFor(index);
+    for (const part of leftovers(source, spans[index]!)) {
+      const structural =
+        index < firstNight || HEADING.test(source.text) || /[:：]$/.test(part.text);
+      if (structural) skipped.push({ text: part.text, night });
+      else doubtful.push({ part, night });
+    }
   });
-  return { entries: entries.sort((a, b) => a.offset - b.offset), corrections };
+
+  if (doubtful.length) {
+    // Alone, a sentence cannot hide behind the greeting it was written next to.
+    const second = await ask(doubtful.map(({ part }) => part.text));
+    doubtful.forEach(({ part, night }, index) => {
+      const answers = second.entries.filter((item) => item.paragraph === index);
+      const used = answers.filter((item) => accept(item, part, night)).length;
+      if (used) return;
+      if (
+        answers.length &&
+        answers.every((item) => item.topic === 'none') &&
+        !TROUBLE.test(part.text)
+      ) {
+        skipped.push({ text: part.text, night });
+        return;
+      }
+      note(index, 'second look gave no usable answer, passed through unread');
+      entries.push({
+        quote: part.text,
+        offset: part.offset,
+        night,
+        topic: 'other',
+        summary: part.text,
+        rooms: [],
+        guest: null,
+        status: 'open',
+        departure: 'none',
+        departureQuote: null,
+        missing: [],
+        classified: false,
+      });
+    });
+  }
+  return { entries: entries.sort((a, b) => a.offset - b.offset), skipped, corrections };
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const CACHE_LIMIT = 200;
+const MAX_WAIT_SECONDS = 45;
 
 /** Reads a log once per distinct text, so repeated requests get the same facts. */
 export function createLogReader(extract: Extractor | null) {
@@ -209,22 +292,23 @@ export function createLogReader(extract: Extractor | null) {
 
   return async (prose: string): Promise<CheckedLog & { cached: boolean }> => {
     const paragraphs = splitParagraphs(prose);
-    if (!paragraphs.length) return { entries: [], corrections: [], cached: false };
+    if (!paragraphs.length) return { entries: [], skipped: [], corrections: [], cached: false };
     const key = createHash('sha256').update(prose).digest('hex');
     const hit = cache.get(key);
     if (hit) return { ...hit, cached: true };
     if (!extract) throw new ModelError('not_configured', 'GROQ_API_KEY is not set');
 
-    const texts = paragraphs.map((p) => p.text);
-    const raw = await extract(texts).catch((error: unknown) => {
-      if (error instanceof ModelError && error.reason !== 'rate_limited') return extract(texts);
-      throw error;
-    });
-    const checked = checkExtraction(paragraphs, raw);
-    if (!checked.entries.some((entry) => entry.classified) && raw.entries.length > 0) {
-      const onlyChatter = raw.entries.every((entry) => entry.topic === 'none');
-      if (!onlyChatter) throw new ModelError('bad_output', 'no model quote matched the source');
-    }
+    const ask = (texts: string[]) =>
+      extract(texts).catch(async (error: unknown) => {
+        if (!(error instanceof ModelError)) throw error;
+        if (error.reason === 'rate_limited') {
+          const wait = error.retryAfter ?? Infinity;
+          if (wait > MAX_WAIT_SECONDS) throw error;
+          await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+        }
+        return extract(texts);
+      });
+    const checked = await readParagraphs(paragraphs, ask);
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
     cache.set(key, checked);
     return { ...checked, cached: false };

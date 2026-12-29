@@ -7,7 +7,8 @@ action-first list for the 07:00 manager. `public/` is a plain HTML/JS view on th
 
 - `npm install`, then `npm run dev` (http://localhost:3000, or set `PORT`)
 - `npm test` (offline, model faked), `npm run typecheck`, `npm run format`
-- `npm run test:live` calls the real model on the sample log. It needs `GROQ_API_KEY` in `.env`.
+- `npm run test:live` prints both sample mornings from the real model; `npm run test:repeat` compares
+  facts over repeated readings. Both need `GROQ_API_KEY` in `.env`.
 
 ## Pipeline
 

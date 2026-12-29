@@ -11,7 +11,15 @@ import type {
   Source,
 } from './schema.js';
 import { allRooms, buildThreads, isOpen, openRooms, sameGuest, type Thread } from './threads.js';
-import { addDays, formatDate, localDate, localTime, nextWeekday, shiftEnd } from './time.js';
+import {
+  addDays,
+  formatDate,
+  localDate,
+  localTime,
+  nearestDate,
+  nextWeekday,
+  shiftEnd,
+} from './time.js';
 import { GUEST_TOPICS, type Topic } from './topics.js';
 
 const LABELS: Record<Topic, string> = {
@@ -130,6 +138,8 @@ function prioritize({ thread, open, facts, leavingSoon }: Assessed): [Priority, 
       return ['act', 'guest health or safety'];
     case 'immigration':
       return ['act', 'legal reporting duty'];
+    case 'safe':
+      return ['act', 'guest is locked out of their belongings'];
     case 'occupancy':
       return ['act', 'room may be billed or held wrongly'];
     case 'checkout':
@@ -451,5 +461,11 @@ export function buildHandover(request: HandoverRequest, log: CheckedLog): Handov
     items,
     sources,
     warnings,
+    skipped: log.skipped
+      .filter(({ night }) => {
+        const date = night && nearestDate(night.day, night.month, morningDate);
+        return !date || date <= morningDate;
+      })
+      .map(({ text }) => text),
   };
 }

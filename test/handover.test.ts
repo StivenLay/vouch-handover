@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/create-app.js';
+import type { Extraction } from '../src/extract.js';
 import type { Extractor } from '../src/groq.js';
 import type { Handover, HandoverItem } from '../src/schema.js';
 import { feed, prose, raw, readSample, request } from './fixture.js';
@@ -138,6 +139,22 @@ describe('sample morning, 30 May', async () => {
 });
 
 describe('grounding', () => {
+  it('finds a fault the model first dismissed as part of a sign-off', async () => {
+    const handover = await generate(request('2026-05-29'));
+    const item = handover.items.find((i) => i.text.includes('Coffee machine'));
+    expect(item).toMatchObject({ priority: 'pending', state: 'still_open' });
+    expect(handover.skipped).toContain("That's it from me.");
+    expect(handover.warnings).toEqual([]);
+  });
+
+  it('accounts for every sentence of the log', async () => {
+    const handover = await generate(request('2026-05-28'));
+    const shown = [...Object.values(handover.sources).map((s) => s.text), ...handover.skipped];
+    let rest = prose;
+    for (const text of shown.sort((a, b) => b.length - a.length)) rest = rest.replace(text, '');
+    expect(rest.replace(/[^\p{L}\p{N}]/gu, '')).toBe('');
+  });
+
   it.each(['2026-05-28', '2026-05-29', '2026-05-30'])(
     '%s: every ref is verbatim source',
     async (date) => {
@@ -162,11 +179,13 @@ describe('grounding', () => {
     morning_day: 2,
     morning_month: 6,
   };
+  /** First answer as given; the second look finds nothing usable. */
+  const once = (answer: Extraction): Extractor => {
+    let calls = 0;
+    return async () => (calls++ ? { nights: [], entries: [] } : answer);
+  };
   const run = (entries: ReturnType<typeof raw>[], nights = [night]) =>
-    generate(request('2026-06-02', { events: [], proseText: log }), async () => ({
-      nights,
-      entries,
-    }));
+    generate(request('2026-06-02', { events: [], proseText: log }), once({ nights, entries }));
   const second = raw({
     paragraph: 2,
     quote: 'Room 102 is fine now.',
@@ -187,6 +206,7 @@ describe('grounding', () => {
       raw({
         paragraph: 1,
         quote,
+        english: false,
         summary: 'Room 101 tap leaks, SGD 500 damage.',
         rooms: ['101', '999'],
         topic: 'leak',
@@ -211,7 +231,7 @@ describe('grounding', () => {
         events: [event({ timestamp: '2026-06-01T01:00:00+08:00', room: '102' })],
         proseText: log,
       }),
-      async () => ({
+      once({
         nights: [night],
         entries: [
           raw({ paragraph: 1, quote: 'Room 101 tap leaks.', topic: 'leak' }),

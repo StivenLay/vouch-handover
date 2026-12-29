@@ -112,6 +112,18 @@ function render(handover) {
       ),
     );
   }
+  if (handover.skipped?.length) {
+    nodes.push(
+      el(
+        'details',
+        {},
+        el('summary', {
+          textContent: `Log text left out as greetings (${handover.skipped.length})`,
+        }),
+        el('ul', {}, ...handover.skipped.map((text) => el('li', { textContent: text }))),
+      ),
+    );
+  }
   $('result').replaceChildren(...nodes);
 }
 
@@ -119,7 +131,7 @@ async function load() {
   current?.abort();
   const request = new AbortController();
   current = request;
-  const timer = setTimeout(() => request.abort('timeout'), 70_000);
+  const timer = setTimeout(() => request.abort('timeout'), 150_000);
   // Clear the old result first: a failure must never leave another morning's list on screen.
   $('result').replaceChildren();
   $('error').hidden = true;

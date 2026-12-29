@@ -10,9 +10,10 @@ The user message is a JSON array of numbered paragraphs copied from the log. It 
 
 Return "nights": one per night heading. "heading" is copied exactly from the paragraph. "morning_day" and "morning_month" are the date the shift ENDS (the morning). If the heading names only the evening, use the next day. null when no date is given.
 
-Return "entries": one per separate matter, in log order. Every paragraph that reports anything about the hotel, a guest or a room needs at least one entry. A paragraph with two matters needs two entries. Greetings, sign-offs, general introductions and headings get one entry with topic "none".
+Return "entries": one per separate matter, in log order. Every paragraph that reports anything about the hotel, a guest or a room needs at least one entry. A paragraph with two matters needs two entries. Every other paragraph (only a greeting, sign-off, introduction or heading) gets one entry with topic "none". If a paragraph mixes a greeting with a matter, however small, the matter needs its own entry. Something broken, missing or going wrong is always a matter, even when the writer calls it minor or leaves it for the day team.
 - paragraph: the paragraph number.
 - quote: copied EXACTLY from that paragraph, character for character, in the original language. Include every sentence about this matter, as one continuous span. Never translate, shorten or fix it.
+- english: true only if the whole quote is in English.
 - summary: one or two plain English sentences with the same facts as the quote, translated if needed. Keep numbers as digits, keep relative dates ("tomorrow morning") as they are, and add nothing.
 - topic: one of ${TOPICS.join(', ')}, none. immigration = passport scanning or reporting; identity = booking name or ID mismatch; no_show = no-show booking or its charge; occupancy = the room's real status differs from the system; leak = water leak; safe = in-room safe; service = other complaint; equipment = hotel equipment; check_in = a guest arrived.
 - rooms: room numbers this matter is about, as written. Leave out a room that is only where a guest was moved. For a shared area, give the nearby room used to locate it.

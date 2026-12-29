@@ -41,7 +41,7 @@ export function departuresOf(entry: Entry, timezone: string): Departure[] {
     const date = nearestDate(Number(explicit[1]), monthNumber(explicit[2]!), entry.morning);
     if (date) add([date], `says ${formatDate(date)}`);
   }
-  if (entry.departure === 'tomorrow' || (entry.kind === 'event' && TOMORROW.test(entry.summary))) {
+  if (entry.departure === 'tomorrow' || TOMORROW.test(entry.summary)) {
     // After midnight "tomorrow" may mean the coming morning or the next calendar day.
     const dates =
       written && written !== entry.morning
@@ -54,7 +54,7 @@ export function departuresOf(entry: Entry, timezone: string): Departure[] {
       dates,
       `written ${written ? time : `in ${time}`}, "tomorrow" means ${dates.map(formatDate).join(' or ')}`,
     );
-  } else if (entry.departure === 'today' || (entry.kind === 'event' && TODAY.test(entry.summary))) {
+  } else if (entry.departure === 'today' || TODAY.test(entry.summary)) {
     add([entry.morning], `leaving on the morning of ${formatDate(entry.morning)}`);
   }
   const clock = entry.exact && CLOCK.exec(entry.summary);

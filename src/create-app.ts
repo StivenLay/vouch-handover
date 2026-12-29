@@ -57,6 +57,7 @@ export function createApp(extract: Extractor | null, log: Logger = jsonLogger): 
           cached: read.cached,
           proseChars: request.proseText.length,
           entries: read.entries.length,
+          skipped: read.skipped.length,
           corrections: read.corrections,
         });
         const handover = buildHandover(request, read);

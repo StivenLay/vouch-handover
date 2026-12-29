@@ -205,6 +205,23 @@ describe('grounding', () => {
     expect(titled(handover, /102/).priority).not.toBe('fyi');
   });
 
+  it('does not close an open issue because of a routine note about it', async () => {
+    const handover = await generate(
+      request('2026-06-02', {
+        events: [event({ timestamp: '2026-06-01T01:00:00+08:00', room: '102' })],
+        proseText: log,
+      }),
+      async () => ({
+        nights: [night],
+        entries: [
+          raw({ paragraph: 1, quote: 'Room 101 tap leaks.', topic: 'leak' }),
+          { ...second, status: 'info' },
+        ],
+      }),
+    );
+    expect(byRef(handover, 'e1')).toMatchObject({ state: 'still_open', priority: 'pending' });
+  });
+
   it('warns when the log has no supported date', async () => {
     const entries = [raw({ paragraph: 1, quote: 'Room 101 tap leaks.', topic: 'leak' }), second];
     const handover = await run(entries, [{ ...night, morning_day: 17 }]);

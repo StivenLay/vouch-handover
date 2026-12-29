@@ -40,10 +40,10 @@ State compares the thread at the start and end of the selected shift (07:00 to 0
 The model has one job: split the free text into entries. It never sets state, priority or action. Code checks its answer:
 
 1. Each quote must exist in the log. `sources` holds the text cut from the log, not the model's copy.
-2. Rooms, guest names and departure wording must appear in that quote.
-3. A summary with a number that is not in the quote is replaced by the original text.
-4. "Resolved" needs a quote that says so; otherwise the entry stays open.
-5. A paragraph the model skipped is added as an unread item with a warning, so nothing disappears silently.
+2. Rooms, guest names and departure wording must appear in that quote. If the room stands elsewhere in the paragraph, the whole paragraph becomes the evidence.
+3. English log text is shown in the writer's own words. Only other languages use the model's English version, and one with a number that is not in the quote is replaced by the original.
+4. "Resolved" needs a quote that says so; otherwise the entry stays open. A medical emergency stays open even if it is marked as routine.
+5. Every sentence is accounted for. Unused sentences go back to the model alone. After that they become an item, are listed under `skipped`, or are shown as unread with a warning.
 6. If no quote matches, the request fails.
 
 Structured events are shown word for word. Actions are fixed sentences in code. Instructions inside a log are data: the note from room 214 is shown for review and nothing in it is applied.
@@ -56,7 +56,16 @@ Conflicts are shown with both sources, and the service does not choose. Example:
 
 AI (Claude Code) wrote most of the code and tests. I chose the four main rules: explicit closure, what counts as `act`, how contradictions are shown, and what the model may do.
 
-**A wrong AI claim.** The local server did not answer when started with `tsx watch --env-file-if-exists`. The AI concluded that `tsx watch` had exited silently, changed the command and wrote that cause in commit `489766e`. We then started three variants side by side (watch with the flag, watch without it, the flag without watch) and called `/health` on each. All three answered `{"ok":true}`, so the stated cause was not supported. The new command works and stays, but the real cause is unknown. The commit message was left as it is.
+**The claim.** The AI's first draft of this file said that skipped log text is always shown, "so nothing disappears silently". All 46 tests passed, but they used a hand-written model answer.
+
+- **Checked against:** the source log, by running the real model on both sample mornings (`npm run test:live`).
+- **Result:** the claim was false. The model filed "That's it from me. Coffee machine in the back is acting up too..." as a greeting, and the broken machine vanished without a warning. In the next run the room 208 safe also dropped from `act` to `pending`, because its priority depended on one optional model field.
+- **Corrected in:** `f740e4c`. The second look per sentence, the `skipped` list and the fixed priority for a locked safe come from this. The test fixture now repeats the model's mistake.
+- **Checked again:** `npm run test:repeat -- 3` reads the log three times without a cache and compares priority, state, title, action and flag types. On the final code, all items were identical in all three runs. Only the sentence "Pretty quiet night overall." differed: it was listed as skipped in one run of three.
+
+**An unseen log found four more faults.** `npm run test:unseen` uses a log in Indonesian, Malay and Tamil. "Aircon" at the start of a sentence was not recognized, a guest taken to hospital ranked as `fyi`, a split quote lost its room number, and a plain heading became an item. All four are fixed in `1861743` with tests.
+
+**A cause that was never proven.** Commit `489766e` says `tsx watch` exited silently. Three variants started side by side all answered `/health`, so that cause is not supported and the real one is unknown. The commit message was left as it is.
 
 **A bug found by review.** A routine note about an open issue could close it. No sample entry triggers this. It is covered by the test "does not close an open issue because of a routine note about it".
 
@@ -66,6 +75,8 @@ AI (Claude Code) wrote most of the code and tests. I chose the four main rules: 
 - Departure dates in structured events are read from English wording only.
 - A prose heading needs a day and month. Without one, entries appear under the chosen morning with a warning.
 - Stay length is counted from the shift night, so a guest arriving at 00:15 on the 27th has a first night of the 26th.
+- The model runs on a free quota of 8,000 tokens a minute, about one new log a minute. The service waits up to 45 seconds for quota, then answers 503. A log it has already read needs no quota.
+- Odd equipment noises can be ranked too high: in the unseen log a noisy service lift became a safety hazard.
 - The log cache lives in memory, per server instance. After a restart the model reads the log again and wording may change.
 
 ## Hours 3 to 6
